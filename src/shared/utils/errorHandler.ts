@@ -1,6 +1,7 @@
 import { captureException } from '@sentry/react'
 import { TrackingEvents } from '../../modules/analytics/types'
 import { DeploymentError } from '../../modules/profile/errors'
+import { ClockOutOfSyncError } from '../auth/errors'
 import { isErrorWithMessage, isExpectedWalletError, isMagicNetworkError, isUnreportedWalletCondition } from '../errors'
 import { trackEvent } from './analytics'
 import { ErrorContext, HandleErrorOptions, SentryExtra } from './errorHandler.types'
@@ -84,8 +85,14 @@ const handleError = (error: unknown, context: string, options?: HandleErrorOptio
   // browser failing to reach Magic at all: the user's network, not something we can fix. The
   // unreported wallet conditions (dApp access switched off, an unlock still in progress) are the
   // same kind of condition, kept in their own predicate so the login screen still shows the
-  // wallet's message.
-  if (!isExpectedWalletError(error) && !isUnreportedWalletCondition(error) && !isMagicNetworkError(error)) {
+  // wallet's message. A device clock outside the auth server's signed-fetch window
+  // (ClockOutOfSyncError) is the device's condition too.
+  if (
+    !isExpectedWalletError(error) &&
+    !isUnreportedWalletCondition(error) &&
+    !isMagicNetworkError(error) &&
+    !(error instanceof ClockOutOfSyncError)
+  ) {
     const deploymentExtra = getDeploymentErrorExtra(error)
     const { error: normalised, originalShape } = normaliseError(error)
 

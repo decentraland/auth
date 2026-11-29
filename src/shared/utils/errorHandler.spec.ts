@@ -1,5 +1,6 @@
 import { captureException } from '@sentry/react'
 import { TrackingEvents } from '../../modules/analytics/types'
+import { ClockOutOfSyncError } from '../auth/errors'
 import { trackEvent } from './analytics'
 import { handleError } from './errorHandler'
 
@@ -195,6 +196,32 @@ describe('handleError → Magic network failures', () => {
       handleError(magicFault, 'context')
 
       expect(mockCaptureException).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('handleError → device clock out of sync', () => {
+  const mockTrackEvent = trackEvent as jest.Mock
+  const clockError = new ClockOutOfSyncError('Signature timestamp is too far in the future: signature timestamp: 1700000083000')
+
+  beforeEach(() => {
+    mockCaptureException.mockClear()
+    mockTrackEvent.mockClear()
+  })
+
+  it('should not report it to Sentry', () => {
+    handleError(clockError, 'context')
+
+    expect(mockCaptureException).not.toHaveBeenCalled()
+  })
+
+  it("should still track it with the caller's context and tracking data", () => {
+    handleError(clockError, 'Error during mobile auth', { trackingData: { reason: 'clock_out_of_sync' } })
+
+    expect(mockTrackEvent).toHaveBeenCalledWith(TrackingEvents.LOGIN_ERROR, {
+      error: clockError.message,
+      context: 'Error during mobile auth',
+      reason: 'clock_out_of_sync'
     })
   })
 })

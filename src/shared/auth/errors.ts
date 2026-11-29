@@ -120,11 +120,11 @@ const isSignatureClockSkewMessage = (message: unknown): boolean =>
 /**
  * Thrown when the auth server rejects a signed request because its timestamp, the device clock, is
  * too far from the server's (see {@link isSignatureClockSkewMessage}). Every signed request fails the
- * same way until the user fixes their clock, so it is shown as a clock problem and kept out of Sentry:
- * it is the device's condition, not a fault of ours. Analytics still records it.
+ * same way until the user fixes their clock, so it is shown as a clock problem. handleError keeps it
+ * out of Sentry, since it is the device's condition and not a fault of ours, but still logs and
+ * tracks it with each caller's own context.
  */
 class ClockOutOfSyncError extends Error {
-  readonly skipReporting = true
   constructor(message: string) {
     super(message)
     this.name = 'ClockOutOfSyncError'

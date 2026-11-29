@@ -113,14 +113,11 @@ export const createAuthServerHttpClient = (authServerUrl?: string) => {
 
       return data
     } catch (e) {
-      if (e instanceof ClockOutOfSyncError) {
-        // Out of Sentry (see ClockOutOfSyncError), but still logged and tracked once here so it stays
-        // measurable: handleError skips every report for it, including the callers' own.
-        console.error('Error creating identity:', e.message)
-        trackEvent(TrackingEvents.LOGIN_ERROR, { error: e.message, context: 'Error creating identity', reason: 'clock_out_of_sync' })
-        throw e
-      }
-      handleError(e, 'Error creating identity')
+      handleError(
+        e,
+        'Error creating identity',
+        e instanceof ClockOutOfSyncError ? { trackingData: { reason: 'clock_out_of_sync' } } : undefined
+      )
       throw e
     }
   }
