@@ -7,15 +7,19 @@
 const MAX_CLOCK_BEHIND_MS = 30 * 1000
 
 /**
- * How far the local clock may run ahead of the server's. A timestamp in the future is not rejected
- * by the signed-fetch check, so this keeps the tolerance the check has always had.
+ * How far the local clock may run ahead of the server's. The signed-fetch check also rejects a
+ * timestamp more than 60s in the server's future (`POST /identities` answers "Signature timestamp is
+ * too far in the future"), so a clock 1-5 minutes ahead fails every signed request just like one
+ * that is behind. Latency only helps on this side (the health check's makes the clock look further
+ * ahead than it is, the signed request's makes its timestamp look less far ahead to the server), so
+ * half the window keeps a clear margin.
  */
-const MAX_CLOCK_AHEAD_MS = 5 * 60 * 1000
+const MAX_CLOCK_AHEAD_MS = 30 * 1000
 
 /**
  * Checks if the local computer clock is synchronized with the server clock.
- * The tolerance is asymmetric: a clock that is behind breaks signed requests long before one that
- * is ahead does (see MAX_CLOCK_BEHIND_MS).
+ * Both bounds sit inside the auth server's 60s signed-fetch window (see MAX_CLOCK_BEHIND_MS and
+ * MAX_CLOCK_AHEAD_MS).
  * @param serverTimestamp - Server timestamp in milliseconds
  * @returns true if the local clock is within tolerance of the server's, false otherwise
  */

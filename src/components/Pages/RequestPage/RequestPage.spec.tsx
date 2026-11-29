@@ -10,6 +10,7 @@ import { sendMetaTransaction } from 'decentraland-transactions'
 import { TrackingEvents } from '../../../modules/analytics/types'
 import { fetchProfile } from '../../../modules/profile'
 import {
+  ClockOutOfSyncError,
   ContractLookupUnavailableError,
   DifferentSenderError,
   ExpiredRequestError,
@@ -227,7 +228,11 @@ jest.mock('./Views', () => ({
   WalletInteractionComplete: () => <div data-testid="wallet-interaction-complete">Wallet Complete</div>,
   DeniedWalletInteraction: () => <div data-testid="denied-wallet-interaction">Denied Wallet</div>,
   ContinueInApp: () => <div data-testid="continue-in-app">Continue in App</div>,
-  ClientLoginError: (props: any) => <div data-testid="client-login-error">Client Login Error: {props.error}</div>,
+  ClientLoginError: (props: any) => (
+    <div data-testid="client-login-error" data-clock-out-of-sync={String(Boolean(props.isClockOutOfSync))}>
+      Client Login Error: {props.error}
+    </div>
+  ),
   TransferConfirmView: (props: any) => (
     <div
       data-testid="transfer-confirm"
@@ -1143,10 +1148,10 @@ describe('RequestPage', () => {
           mockPostIdentity.mockRejectedValueOnce(new Error('Failed to create identity'))
         })
 
-        it('should show the client login error view', async () => {
+        it('should show the client login error view with the generic copy', async () => {
           renderRequestPage(DEEP_LINK_REQUEST_PATH)
           await waitFor(() => {
-            expect(screen.getByTestId('client-login-error')).toBeInTheDocument()
+            expect(screen.getByTestId('client-login-error')).toHaveAttribute('data-clock-out-of-sync', 'false')
           })
         })
 
@@ -1156,6 +1161,33 @@ describe('RequestPage', () => {
             expect(jest.mocked(trackEvent)).toHaveBeenCalledWith(TrackingEvents.DEEP_LINK_AUTH_FAILED, {
               authRequestId: DEEP_LINK_REQUEST_ID,
               reason: 'post_identity_failed'
+            })
+          })
+        })
+      })
+
+      describe('and the auth server rejects the identity post because the device clock is off', () => {
+        beforeEach(() => {
+          mockPostIdentity.mockRejectedValueOnce(
+            new ClockOutOfSyncError(
+              'Signature timestamp is too far in the future: signature timestamp: 1700000083000, local timestamp: 1700000000000'
+            )
+          )
+        })
+
+        it('should show the client login error view as a clock problem', async () => {
+          renderRequestPage(DEEP_LINK_REQUEST_PATH)
+          await waitFor(() => {
+            expect(screen.getByTestId('client-login-error')).toHaveAttribute('data-clock-out-of-sync', 'true')
+          })
+        })
+
+        it('should track the failure with the route UUID and a clock_out_of_sync reason', async () => {
+          renderRequestPage(DEEP_LINK_REQUEST_PATH)
+          await waitFor(() => {
+            expect(jest.mocked(trackEvent)).toHaveBeenCalledWith(TrackingEvents.DEEP_LINK_AUTH_FAILED, {
+              authRequestId: DEEP_LINK_REQUEST_ID,
+              reason: 'clock_out_of_sync'
             })
           })
         })

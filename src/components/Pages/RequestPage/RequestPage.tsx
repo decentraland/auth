@@ -15,6 +15,7 @@ import { ClickEvents, TrackingEvents } from '../../../modules/analytics/types'
 import { config } from '../../../modules/config'
 import { fetchProfile } from '../../../modules/profile'
 import {
+  ClockOutOfSyncError,
   ContractLookupUnavailableError,
   DecodedCall,
   DifferentSenderError,
@@ -370,6 +371,8 @@ export const RequestPage = () => {
   const [error, setError] = useState<string>()
   // Why the signing error view is shown, for its translated explanation (see SigningErrorKind).
   const [errorKind, setErrorKind] = useState<SigningErrorKind | null>(null)
+  // The client-login identity post was rejected because the device clock is off (see ClockOutOfSyncError).
+  const [isClientLoginClockOutOfSync, setIsClientLoginClockOutOfSync] = useState(false)
   const [identityId, setIdentityId] = useState<string>()
   const timeoutRef = useRef<NodeJS.Timeout>()
   const requestId = params.requestId ?? ''
@@ -518,6 +521,7 @@ export const RequestPage = () => {
       setIsLoading(false)
       setError(undefined)
       setErrorKind(null)
+      setIsClientLoginClockOutOfSync(false)
       setClassification(null)
       setReviewedMethod(undefined)
       setAreCounterpartiesVerified(false)
@@ -617,7 +621,15 @@ export const RequestPage = () => {
         // Clear the shared promise so Try Again (a page reload) can post again.
         clientLoginPromiseRef.current = null
         if (cancelled) return
-        trackEvent(TrackingEvents.DEEP_LINK_AUTH_FAILED, { authRequestId: requestId, reason: 'post_identity_failed' })
+        // A cached identity reaches this post without the login page's clock check, so a device clock
+        // outside the auth server's signed-fetch window is first caught here. Say so: retrying won't
+        // help until the clock is fixed.
+        const isClockOutOfSync = e instanceof ClockOutOfSyncError
+        trackEvent(TrackingEvents.DEEP_LINK_AUTH_FAILED, {
+          authRequestId: requestId,
+          reason: isClockOutOfSync ? 'clock_out_of_sync' : 'post_identity_failed'
+        })
+        setIsClientLoginClockOutOfSync(isClockOutOfSync)
         setError(isErrorWithMessage(e) ? e.message : 'Unknown error')
         setView(View.CLIENT_LOGIN_ERROR)
       }
@@ -1838,7 +1850,7 @@ export const RequestPage = () => {
     case View.LOOKUP_UNAVAILABLE:
       return <LookupUnavailableError onTryAgain={() => restartReview('lookup_unavailable', { notice: false })} />
     case View.CLIENT_LOGIN_ERROR:
-      return <ClientLoginError error={error} onTryAgain={onRetryClientLogin} />
+      return <ClientLoginError error={error} isClockOutOfSync={isClientLoginClockOutOfSync} onTryAgain={onRetryClientLogin} />
     case View.OUTDATED_CLIENT:
       return <OutdatedClientError explorerText={targetConfig.explorerText} />
     case View.DEEP_LINK_CONTINUE_IN_APP:

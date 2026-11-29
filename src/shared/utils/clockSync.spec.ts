@@ -45,6 +45,10 @@ describe('isClockSynchronized', () => {
     it('should report it as out of sync past the ahead tolerance', () => {
       expect(isClockSynchronized(NOW - MAX_CLOCK_AHEAD_MS - 1)).toBe(false)
     })
+
+    it('should report a clock 83s ahead as out of sync, since the auth server rejects its signed requests', () => {
+      expect(isClockSynchronized(NOW - 83_073)).toBe(false)
+    })
   })
 })
 
@@ -61,6 +65,16 @@ describe('checkClockSync', () => {
   describe('when the server clock is ahead by more than the behind tolerance', () => {
     beforeEach(() => {
       mockCheckHealth.mockResolvedValue({ timestamp: NOW + 182_392 })
+    })
+
+    it('should resolve false', async () => {
+      await expect(checkClockSync()).resolves.toBe(false)
+    })
+  })
+
+  describe('when the server clock is behind by more than the ahead tolerance', () => {
+    beforeEach(() => {
+      mockCheckHealth.mockResolvedValue({ timestamp: NOW - 83_073 })
     })
 
     it('should resolve false', async () => {
