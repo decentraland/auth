@@ -1,9 +1,11 @@
+import { captureException } from '@sentry/react'
 import { AuthIdentity } from '@dcl/crypto'
 import signedFetchMock from 'decentraland-crypto-fetch'
 import { getAnalytics } from '../../modules/analytics/segment'
 import { TrackingEvents } from '../../modules/analytics/types'
 import { config } from '../../modules/config'
 import {
+  ClockOutOfSyncError,
   DifferentSenderError,
   ExpiredRequestError,
   ImpersonatedSignInError,
@@ -606,6 +608,73 @@ describe('createAuthServerClient', () => {
 
       it('should throw an error with the error message', async () => {
         await expect(client.postIdentity(mockIdentity)).rejects.toThrow('Failed to create identity')
+      })
+    })
+
+    describe.each([
+      [
+        'too far in the future',
+        'Signature timestamp is too far in the future: signature timestamp: 1700000083000, local timestamp: 1700000000000'
+      ],
+      [
+        'expired',
+        'Expired signature: signature timestamp: 1700000000000, timestamp expiration: 1700000060000, local timestamp: 1700000182000'
+      ]
+    ])('when the auth server rejects the signature timestamp as %s', (_, serverMessage) => {
+      beforeEach(() => {
+        signedFetch.mockResolvedValueOnce({
+          ok: false,
+          json: () => Promise.resolve({ error: serverMessage })
+        })
+      })
+
+      it('should throw a ClockOutOfSyncError carrying the server message', async () => {
+        const promise = client.postIdentity(mockIdentity)
+        await expect(promise).rejects.toBeInstanceOf(ClockOutOfSyncError)
+        await expect(promise).rejects.toThrow(serverMessage)
+      })
+
+      it('should not report the error to Sentry', async () => {
+        await expect(client.postIdentity(mockIdentity)).rejects.toThrow()
+        expect(captureException).not.toHaveBeenCalled()
+      })
+
+      it('should track the failure as a clock problem', async () => {
+        await expect(client.postIdentity(mockIdentity)).rejects.toThrow()
+        expect(mockTrack).toHaveBeenCalledWith(TrackingEvents.LOGIN_ERROR, {
+          error: serverMessage,
+          context: 'Error creating identity',
+          reason: 'clock_out_of_sync'
+        })
+      })
+    })
+
+    describe('when the response is not ok for another reason', () => {
+      beforeEach(() => {
+        signedFetch.mockResolvedValueOnce({
+          ok: false,
+          json: () => Promise.resolve({ error: 'Invalid identity' })
+        })
+      })
+
+      it('should throw a plain error and report it to Sentry', async () => {
+        const promise = client.postIdentity(mockIdentity)
+        await expect(promise).rejects.not.toBeInstanceOf(ClockOutOfSyncError)
+        await expect(promise).rejects.toThrow('Invalid identity')
+        expect(captureException).toHaveBeenCalled()
+      })
+    })
+
+    describe('when the response is not ok with a non-string error', () => {
+      beforeEach(() => {
+        signedFetch.mockResolvedValueOnce({
+          ok: false,
+          json: () => Promise.resolve({ error: { code: 401 } })
+        })
+      })
+
+      it('should throw a plain error instead of a ClockOutOfSyncError', async () => {
+        await expect(client.postIdentity(mockIdentity)).rejects.not.toBeInstanceOf(ClockOutOfSyncError)
       })
     })
 

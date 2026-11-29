@@ -106,7 +106,34 @@ class ContractLookupUnavailableError extends Error {
   }
 }
 
+/**
+ * Messages the auth server's signed-fetch check (`@dcl/crypto-middleware`) answers with when a
+ * request's timestamp falls outside its 60s window: more than 60s in its past, or more than 60s in
+ * its future. The timestamp is the device's `Date.now()`, so either one means the device clock is
+ * off, not that the request is wrong.
+ */
+const SIGNATURE_CLOCK_SKEW_MESSAGES = ['Expired signature:', 'Signature timestamp is too far in the future:']
+
+const isSignatureClockSkewMessage = (message: unknown): boolean =>
+  typeof message === 'string' && SIGNATURE_CLOCK_SKEW_MESSAGES.some(prefix => message.startsWith(prefix))
+
+/**
+ * Thrown when the auth server rejects a signed request because its timestamp, the device clock, is
+ * too far from the server's (see {@link isSignatureClockSkewMessage}). Every signed request fails the
+ * same way until the user fixes their clock, so it is shown as a clock problem and kept out of Sentry:
+ * it is the device's condition, not a fault of ours. Analytics still records it.
+ */
+class ClockOutOfSyncError extends Error {
+  readonly skipReporting = true
+  constructor(message: string) {
+    super(message)
+    this.name = 'ClockOutOfSyncError'
+  }
+}
+
 export {
+  ClockOutOfSyncError,
+  isSignatureClockSkewMessage,
   ContractLookupUnavailableError,
   DifferentSenderError,
   ExpiredRequestError,

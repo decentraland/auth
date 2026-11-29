@@ -4,7 +4,14 @@ import { RequestInteractionType, TrackingEvents } from '../../modules/analytics/
 import { config } from '../../modules/config'
 import { trackEvent } from '../utils/analytics'
 import { handleError } from '../utils/errorHandler'
-import { DifferentSenderError, ExpiredRequestError, RequestFulfilledError, RequestNotFoundError } from './errors'
+import {
+  ClockOutOfSyncError,
+  DifferentSenderError,
+  ExpiredRequestError,
+  RequestFulfilledError,
+  RequestNotFoundError,
+  isSignatureClockSkewMessage
+} from './errors'
 import {
   assertMethodIsAllowed,
   assertRequestIsNotImpersonatingSignIn,
@@ -91,7 +98,10 @@ export const createAuthServerHttpClient = (authServerUrl?: string) => {
 
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Failed to create identity')
+        const message = data.error || 'Failed to create identity'
+        // The signed-fetch check rejected the device clock: the same rejection will repeat until the
+        // clock is fixed, so callers show it as a clock problem rather than a generic failure.
+        throw isSignatureClockSkewMessage(message) ? new ClockOutOfSyncError(message) : new Error(message)
       }
 
       const data = await response.json()
@@ -103,6 +113,13 @@ export const createAuthServerHttpClient = (authServerUrl?: string) => {
 
       return data
     } catch (e) {
+      if (e instanceof ClockOutOfSyncError) {
+        // Out of Sentry (see ClockOutOfSyncError), but still logged and tracked once here so it stays
+        // measurable: handleError skips every report for it, including the callers' own.
+        console.error('Error creating identity:', e.message)
+        trackEvent(TrackingEvents.LOGIN_ERROR, { error: e.message, context: 'Error creating identity', reason: 'clock_out_of_sync' })
+        throw e
+      }
       handleError(e, 'Error creating identity')
       throw e
     }
