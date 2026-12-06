@@ -2,9 +2,11 @@ import type { ErrorEvent } from '@sentry/react'
 
 /**
  * The `@walletconnect/sign-client` method that throws for a stale session topic. Browsers name the
- * frame `isValidSessionTopic` (Safari) or `<MinifiedClass>.isValidSessionTopic` (Chrome).
+ * frame `isValidSessionTopic` (Safari, Firefox), `<MinifiedClass>.isValidSessionTopic` (Chrome), or
+ * prefix either with `async ` for an async frame. The name survives minification because the bundler
+ * does not mangle property names.
  */
-const WALLETCONNECT_SESSION_TOPIC_CHECK = /(^|[.\s])isValidSessionTopic$/
+const WALLETCONNECT_SESSION_TOPIC_FRAME_REGEX = /(^|[.\s])isValidSessionTopic$/
 
 /**
  * Sentry `beforeSend` filter — drops events that are not actionable application faults.
@@ -42,7 +44,8 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
   // no application frames — there is nothing for us to catch or fix.
   // beforeSend runs in the browser, before Sentry resolves source maps: the frames carry the
   // minified bundle URL as `filename` and no `module`, so the library's path is not visible here.
-  // The sign-client's method name survives minification, so match on it as well.
+  // The sign-client's method name survives minification, and that is what matches production
+  // events; the module and filename checks only cover unbundled or symbolicated frames.
   if (
     event.exception?.values?.some(
       exception =>
@@ -51,7 +54,7 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
           frame =>
             frame.module?.includes('walletconnect') ||
             frame.filename?.includes('walletconnect') ||
-            WALLETCONNECT_SESSION_TOPIC_CHECK.test(frame.function ?? '')
+            WALLETCONNECT_SESSION_TOPIC_FRAME_REGEX.test(frame.function ?? '')
         )
     )
   ) {

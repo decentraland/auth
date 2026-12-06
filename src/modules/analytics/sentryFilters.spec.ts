@@ -69,6 +69,21 @@ describe('beforeSend', () => {
       expect(beforeSend(event)).toBeNull()
     })
 
+    it('should drop the error from a production bundle when the session topic check frame is async', () => {
+      const event = buildEvent({
+        value: "No matching key. session topic doesn't exist: abc123def",
+        frames: [
+          {
+            filename: 'https://cdn.decentraland.org/@dcl/auth-site/5.6.0/assets/index-BfTuTJlM.js',
+            function: 'async nx.isValidSessionTopic',
+            in_app: true
+          }
+        ]
+      })
+
+      expect(beforeSend(event)).toBeNull()
+    })
+
     it('should drop the error when a frame filename points at the walletconnect package', () => {
       const event = buildEvent({
         value: "No matching key. session topic doesn't exist: abc123def",
