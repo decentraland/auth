@@ -1,6 +1,12 @@
 import type { ErrorEvent } from '@sentry/react'
 
 /**
+ * The `@walletconnect/sign-client` method that throws for a stale session topic. Browsers name the
+ * frame `isValidSessionTopic` (Safari) or `<MinifiedClass>.isValidSessionTopic` (Chrome).
+ */
+const WALLETCONNECT_SESSION_TOPIC_CHECK = /(^|[.\s])isValidSessionTopic$/
+
+/**
  * Sentry `beforeSend` filter — drops events that are not actionable application faults.
  *
  * Separated from `sentry.ts` so the rules can be unit-tested without importing the
@@ -34,11 +40,19 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
   // cleared storage). The sign-client's isValidSessionTopic throws, and because the throw is
   // inside the library's own onRelayMessage handler, it surfaces as an unhandled rejection with
   // no application frames — there is nothing for us to catch or fix.
+  // beforeSend runs in the browser, before Sentry resolves source maps: the frames carry the
+  // minified bundle URL as `filename` and no `module`, so the library's path is not visible here.
+  // The sign-client's method name survives minification, so match on it as well.
   if (
     event.exception?.values?.some(
       exception =>
         exception.value?.includes("session topic doesn't exist") &&
-        exception.stacktrace?.frames?.some(frame => frame.module?.includes('walletconnect'))
+        exception.stacktrace?.frames?.some(
+          frame =>
+            frame.module?.includes('walletconnect') ||
+            frame.filename?.includes('walletconnect') ||
+            WALLETCONNECT_SESSION_TOPIC_CHECK.test(frame.function ?? '')
+        )
     )
   ) {
     return null
