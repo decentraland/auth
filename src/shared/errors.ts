@@ -136,12 +136,14 @@ function getHardwareWalletFailure(error: unknown): string | undefined {
 }
 
 /**
- * The user closed the hardware wallet's own prompt: the Trezor Connect popup, or the QR scanner a
- * Keystone signature goes through. A rejection in all but name.
+ * The user backed out of the hardware wallet's own prompt: closed the Trezor Connect popup, pressed
+ * cancel on the Trezor device itself, or closed the QR scanner a Keystone signature goes through. A
+ * rejection in all but name.
  */
 const HARDWARE_WALLET_CANCELLATIONS: ReadonlySet<string> = new Set([
   'Popup closed',
   'Trezor action was interrupted (Popup closed)',
+  'User cancelled action on Trezor device (Cancelled)',
   'Scan cancelled'
 ])
 

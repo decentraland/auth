@@ -148,12 +148,14 @@ describe('isExpectedWalletError', () => {
   })
 
   describe('when the user closes a hardware wallet prompt that MetaMask opened', () => {
-    it.each(['Trezor action was interrupted (Popup closed)', 'Popup closed', 'Scan cancelled'])(
-      'should classify "%s" as expected once viem wraps it',
-      failure => {
-        expect(isExpectedWalletError(new InternalRpcError(new Error(failure)))).toBe(true)
-      }
-    )
+    it.each([
+      'Trezor action was interrupted (Popup closed)',
+      'Popup closed',
+      'User cancelled action on Trezor device (Cancelled)',
+      'Scan cancelled'
+    ])('should classify "%s" as expected once viem wraps it', failure => {
+      expect(isExpectedWalletError(new InternalRpcError(new Error(failure)))).toBe(true)
+    })
 
     it('should classify it as expected from the Details line when the error carries no details', () => {
       expect(
